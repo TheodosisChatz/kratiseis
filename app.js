@@ -347,3 +347,65 @@ if (document.body.dataset.page === "kratiseis") fortoseKratiseis();
      if (forma) { forma.addEventListener("submit", ...); }
    Μπορείτε να χρησιμοποιήσετε τις steileAitima, deixeMinima
    και fortoseKratiseis. */
+
+const formaAkyrosis = document.getElementById("forma-akyrosis");
+
+if (formaAkyrosis) {
+  formaAkyrosis.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    const code = document.getElementById("kodikos-akyrosis").value.trim();
+    const email = document.getElementById("email-akyrosis").value.trim();
+    const minima = document.getElementById("minima-akyrosis");
+
+    const apantisi = await steileAitima(
+      "DELETE",
+      `api/bookings/${encodeURIComponent(code)}`,
+      { email }
+    );
+
+    if (apantisi.ok) {
+      deixeMinima(minima, apantisi.data.message || "Η κράτηση ακυρώθηκε.", "epitixia");
+      formaAkyrosis.reset();
+      await fortoseKratiseis();
+    } else {
+      deixeMinima(
+        minima,
+        apantisi.data.error || "Η ακύρωση δεν ολοκληρώθηκε.",
+        "lathos"
+      );
+    }
+  });
+}
+
+const formaAllagis = document.getElementById("forma-allagis");
+
+if (formaAllagis) {
+  formaAllagis.addEventListener("submit", async (e) => {
+    e.preventDefault();
+
+    const code = document.getElementById("kodikos-allagis").value.trim();
+    const email = document.getElementById("email-allagis").value.trim();
+    const date = document.getElementById("nea-imerominia").value;
+    const time = document.getElementById("nea-ora").value;
+    const minima = document.getElementById("minima-allagis");
+
+    const apantisi = await steileAitima(
+      "PUT",
+      `api/bookings/${encodeURIComponent(code)}`,
+      { email, date, time }
+    );
+
+    if (apantisi.ok) {
+      deixeMinima(minima, apantisi.data.message || "Η κράτηση ενημερώθηκε.", "epitixia");
+      formaAllagis.reset();
+      await fortoseKratiseis();
+    } else {
+      deixeMinima(
+        minima,
+        apantisi.data.error || "Η αλλαγή δεν ολοκληρώθηκε.",
+        "lathos"
+      );
+    }
+  });
+}
