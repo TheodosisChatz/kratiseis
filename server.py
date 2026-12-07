@@ -187,6 +187,66 @@ def create_booking():
     return jsonify({"code": code, "room": room, "date": d, "time": t, "name": name}), 201
 
 
+@app.delete("/api/bookings/<code>")
+def cancel_booking(code):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
+
+    email = data.get("email")
+
+    with get_db() as db:
+        booking = db.execute(
+            "SELECT email FROM bookings WHERE code = ?",
+            (code,),
+        ).fetchone()
+
+        if booking is None:
+            return jsonify({"error": "Δεν βρέθηκε κράτηση με αυτόν τον κωδικό."}), 404
+        if email != booking["email"]:
+            return jsonify({"error": "Το email δεν αντιστοιχεί στην κράτηση."}), 403
+
+        db.execute("DELETE FROM bookings WHERE code = ?", (code,))
+
+    return jsonify({"message": "Η κράτηση ακυρώθηκε επιτυχώς."}), 200
+
+
+@app.put("/api/bookings/<code>")
+def update_booking(code):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
+
+    email = data.get("email")
+    d = str(data.get("date", "")).strip()
+    t = str(data.get("time", "")).strip()
+
+    with get_db() as db:
+        booking = db.execute(
+            "SELECT email FROM bookings WHERE code = ?",
+            (code,),
+        ).fetchone()
+
+        if booking is None:
+            return jsonify({"error": "Δεν βρέθηκε κράτηση με αυτόν τον κωδικό."}), 404
+        if email != booking["email"]:
+            return jsonify({"error": "Το email δεν αντιστοιχεί στην κράτηση."}), 403
+
+        error = check_date_time(d, t)
+        if error:
+            return jsonify({"error": error}), 400
+
+        try:
+            db.execute(
+                "UPDATE bookings SET date = ?, time = ? WHERE code = ?",
+                (d, t, code),
+            )
+        except sqlite3.IntegrityError:
+            return jsonify({"error": "Η αίθουσα είναι ήδη κρατημένη εκείνη την ημέρα και ώρα."}), 409
+
+    return jsonify({"message": "Η κράτηση ενημερώθηκε επιτυχώς."}), 200
+
+
 # ---------- Σφάλματα ----------
 
 @app.errorhandler(404)

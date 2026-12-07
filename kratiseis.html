@@ -46,6 +46,56 @@
       <p id="minima-pinaka" class="minima" role="status"></p>
     </section>
 
+    <section class="panel" aria-labelledby="titlos-akyrosis">
+      <h2 id="titlos-akyrosis">Ακύρωση κράτησης</h2>
+      <form id="forma-akyrosis">
+        <div>
+          <label for="kodikos-akyrosis">Κωδικός κράτησης</label>
+          <input id="kodikos-akyrosis" name="code" type="text" required>
+        </div>
+        <div>
+          <label for="email-akyrosis">Email κράτησης</label>
+          <input id="email-akyrosis" name="email" type="email" required>
+        </div>
+        <button type="submit">Ακύρωση κράτησης</button>
+        <p id="minima-akyrosis" class="minima" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section class="panel" aria-labelledby="titlos-allagis">
+      <h2 id="titlos-allagis">Αλλαγή ημέρας ή ώρας</h2>
+      <form id="forma-allagis">
+        <div>
+          <label for="kodikos-allagis">Κωδικός κράτησης</label>
+          <input id="kodikos-allagis" name="code" type="text" required>
+        </div>
+        <div>
+          <label for="email-allagis">Email κράτησης</label>
+          <input id="email-allagis" name="email" type="email" required>
+        </div>
+        <div>
+          <label for="nea-imerominia">Νέα ημερομηνία</label>
+          <input id="nea-imerominia" name="date" type="date" required>
+        </div>
+        <div>
+          <label for="nea-ora">Νέα ώρα</label>
+          <select id="nea-ora" name="time" required>
+            <option value="">Επιλέξτε ώρα</option>
+            <option value="09:00">09:00</option>
+            <option value="10:00">10:00</option>
+            <option value="11:00">11:00</option>
+            <option value="12:00">12:00</option>
+            <option value="13:00">13:00</option>
+            <option value="14:00">14:00</option>
+            <option value="15:00">15:00</option>
+            <option value="16:00">16:00</option>
+          </select>
+        </div>
+        <button type="submit">Αλλαγή κράτησης</button>
+        <p id="minima-allagis" class="minima" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+
   </main>
 
   <footer class="ypo">
