@@ -10,8 +10,9 @@
 |---|---|
 | `index.html` | Βρίσκω διαθέσιμη αίθουσα (ημερομηνία, ώρα, άτομα) |
 | `kratisi.html` | Κάνω κράτηση και βλέπω επιβεβαίωση με κωδικό |
-| `kratiseis.html` | «Οι κρατήσεις»: πίνακας με όλες τις κρατήσεις της βάσης |
-| `app.js` | Ο κώδικας όλων των σελίδων: δεδομένα, έλεγχοι φόρμας, `fetch` στον server. Νέο κώδικα τον προσθέτετε στο τέλος |
+| `kratiseis.html` | Οι κρατήσεις του συνδεδεμένου χρήστη και φόρμες αλλαγής/ακύρωσης |
+| `login.html`, `register.html` | Σύνδεση και δημιουργία λογαριασμού |
+| `app.js`, `account.js` | Επικοινωνία των σελίδων με το API |
 | `style.css` | Εμφάνιση. Τα χρώματα είναι στην αρχή (`:root`), η κεφαλίδα στην κλάση `.kefalida` |
 | `server.py` | Server σε Python (Flask) με βάση SQLite |
 | `requirements.txt` | Η βιβλιοθήκη που χρειάζεται ο server (`flask`) |
@@ -25,38 +26,39 @@
 
 ```
 pip install -r requirements.txt
+export SECRET_KEY='βάλε-εδώ-τυχαίο-μυστικό-κλειδί'
 python3 server.py
 ```
 
 Μετά καρτέλα PORTS ▸ θύρα 8000 ▸ Open in Browser. Για να ξεκινήσετε με άδεια βάση, σταματήστε τον server και σβήστε το `bookings.db`.
+Σε υπάρχουσα βάση, η στήλη `user_id` προστίθεται αυτόματα χωρίς να διαγραφούν οι κρατήσεις.
 
 ## API
 
 | Αίτημα | Τι κάνει |
 |---|---|
 | `GET /api/rooms?date=YYYY-MM-DD&time=HH:MM` | Οι αίθουσες, με `free: true/false` για εκείνη την ώρα |
-| `GET /api/bookings` | Όλες οι κρατήσεις (κωδικός, αίθουσα, ημερομηνία, ώρα, όνομα, σκοπός), χωρίς email |
-| `POST /api/bookings` | Νέα κράτηση με JSON `{"room", "date", "time", "name", "email"}` και προαιρετικά `"purpose"`. Απαντά 201 με κωδικό κράτησης (π.χ. `ΚΡ-4821`), 400 αν κάποιο στοιχείο είναι λάθος, 409 αν η αίθουσα είναι ήδη κρατημένη |
+| `POST /api/register` | JSON `{"name", "email", "password"}`. Απαντά 201 με `{id, name, email}` και συνδέει τον χρήστη |
+| `POST /api/login` | JSON `{"email", "password"}`. Απαντά 200 με `{id, name, email}` |
+| `POST /api/logout` | Αποσυνδέει τον τρέχοντα χρήστη |
+| `GET /api/me` | Τα στοιχεία `{id, name, email}` του συνδεδεμένου χρήστη |
+| `GET /api/my-bookings` | Οι κρατήσεις του συνδεδεμένου χρήστη: `[{code, room, date, time}]` |
+| `POST /api/bookings` | JSON `{"room", "date", "time"}`. Απαιτεί σύνδεση, απαντά 201 με `{code}` |
+| `PUT /api/bookings/<code>` | JSON `{"date", "time"}`. Απαιτεί σύνδεση και ιδιοκτησία της κράτησης |
+| `DELETE /api/bookings/<code>` | Απαιτεί σύνδεση και ιδιοκτησία της κράτησης |
 
-Ο server ελέγχει: όνομα όχι κενό, έγκυρο email, η αίθουσα υπάρχει, η ημερομηνία δεν έχει περάσει και δεν είναι Κυριακή, η ώρα είναι από 09:00 έως 16:00 ακριβώς στην ώρα. Κάθε κράτηση διαρκεί μία ώρα. Ο πίνακας έχει `UNIQUE(room, date, time)`: η ίδια αίθουσα δεν κλείνεται δύο φορές την ίδια ώρα.
-
-Ακύρωση και αλλαγή κράτησης **δεν υπάρχουν ακόμη**: τις προσθέτετε στο Εργαστήριο 3.
+Η εγγραφή ελέγχει όνομα, email και κωδικό τουλάχιστον 8 χαρακτήρων. Τα email αποθηκεύονται με μικρά γράμματα και οι κωδικοί μόνο ως hash. Οι κρατήσεις παίρνουν όνομα/email από τον λογαριασμό. Ο server ελέγχει ότι η αίθουσα υπάρχει, η ημερομηνία δεν έχει περάσει και δεν είναι Κυριακή, και η ώρα είναι από 09:00 έως 16:00 ακριβώς στην ώρα. Κάθε κράτηση διαρκεί μία ώρα. Ο πίνακας έχει `UNIQUE(room, date, time)`: η ίδια αίθουσα δεν κλείνεται δύο φορές την ίδια ώρα.
 
 ## Δοκιμές με curl
 
 Σε δεύτερο τερματικό, με τον server ανοιχτό:
 
 ```
-curl -X POST localhost:8000/api/bookings -H "Content-Type: application/json" -d '{"room":"A2","date":"2026-12-15","time":"11:00","name":"Δοκιμή","email":"test@hua.gr"}'
+curl -c cookies.txt -X POST localhost:8000/api/register -H "Content-Type: application/json" -d '{"name":"Δοκιμή","email":"test@hua.gr","password":"password123"}'
+curl -b cookies.txt -X POST localhost:8000/api/bookings -H "Content-Type: application/json" -d '{"room":"A2","date":"2026-12-15","time":"11:00"}'
 ```
 
-Απαντά με κωδικό κράτησης. Αν το ξανατρέξετε, απαντά 409. Αν η ημερομηνία έχει περάσει, βάλτε επόμενη (όχι Κυριακή).
-
-```
-curl -X POST localhost:8000/api/bookings -H "Content-Type: application/json" -d '{"room":"A1","date":"2026-12-01","time":"10:00","name":"","email":"abc"}'
-```
-
-Απαντά 400 για το ονοματεπώνυμο: ο server δεν εμπιστεύεται τον browser.
+Η εγγραφή επιστρέφει session cookie· το δεύτερο αίτημα χρησιμοποιεί το ίδιο cookie.
 
 ## Στο GitHub Pages
 
