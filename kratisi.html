@@ -16,15 +16,13 @@
         <ul>
           <li><a href="index.html">Αναζήτηση</a></li>
           <li><a href="kratiseis.html">Οι κρατήσεις</a></li>
-          <li><a href="login.html">Λογαριασμός</a></li>
+          <li id="account"><a href="login.html">Σύνδεση</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main id="kyrio" class="periektis">
-    <p id="epideixi" class="epideixi" hidden>Λειτουργία επίδειξης: ο server δεν απαντά, οπότε τα δεδομένα είναι ψεύτικα και τίποτα δεν αποθηκεύεται.</p>
-
     <p><a id="piso" href="index.html">‹ Πίσω στην αναζήτηση</a></p>
     <h1>Ολοκλήρωση κράτησης</h1>
     <p class="ypotitlos">Επιλογή: <strong id="epilogi"></strong></p>
@@ -32,10 +30,11 @@
     <p id="lathos-epilogis" class="minima-lathos" hidden></p>
 
     <section id="tmima-formas" class="panel" aria-label="Στοιχεία κράτησης">
-      <p>Για την κράτηση απαιτείται <a href="login.html">σύνδεση</a>. Το όνομα και το email αντλούνται από τον λογαριασμό σας.</p>
+      <p id="booking-account" class="ypotitlos" aria-live="polite"></p>
+      <p id="booking-login" hidden></p>
       <form id="forma-kratisis" novalidate>
         <p id="minima-server" class="sfalma-pediou" role="alert"></p>
-        <button type="submit" class="koumpi">Επιβεβαίωση κράτησης</button>
+        <button id="submit-booking" type="submit" class="koumpi" disabled>Επιβεβαίωση κράτησης</button>
       </form>
     </section>
 
@@ -52,6 +51,7 @@
     </div>
   </footer>
 
+  <script src="account.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

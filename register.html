@@ -15,7 +15,8 @@
       <nav aria-label="Κύρια πλοήγηση">
         <ul>
           <li><a href="index.html">Αναζήτηση</a></li>
-          <li><a href="login.html">Σύνδεση</a></li>
+          <li><a href="kratiseis.html">Οι κρατήσεις</a></li>
+          <li id="account"><a href="login.html">Σύνδεση</a></li>
         </ul>
       </nav>
     </div>
@@ -23,14 +24,11 @@
 
   <main id="kyrio" class="periektis">
     <h1>Εγγραφή</h1>
-    <p id="account-status" class="minima" role="status" aria-live="polite"></p>
-    <button id="account-logout" type="button" class="koumpi" hidden>Αποσύνδεση</button>
-
     <section class="panel" aria-label="Στοιχεία εγγραφής">
-      <form data-account-form novalidate>
+      <form id="account-form" novalidate>
         <div class="pedio">
           <label for="name">Ονοματεπώνυμο</label>
-          <input id="name" name="name" type="text" autocomplete="name" maxlength="100" required>
+          <input id="name" name="name" type="text" autocomplete="name" required>
         </div>
         <div class="pedio">
           <label for="email">Email</label>
@@ -43,7 +41,7 @@
         <p id="account-error" class="sfalma-pediou" role="alert" aria-live="polite"></p>
         <button type="submit" class="koumpi">Δημιουργία λογαριασμού</button>
       </form>
-      <p>Έχετε ήδη λογαριασμό; <a href="login.html">Σύνδεση</a></p>
+      <p>Έχετε ήδη λογαριασμό; <a id="account-switch" href="login.html">Σύνδεση</a></p>
     </section>
   </main>
 
