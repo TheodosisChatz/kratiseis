@@ -254,29 +254,13 @@ function selidaKratisis() {
   document.getElementById("epilogi").textContent = perigrafi;
 
   const forma = document.getElementById("forma-kratisis");
-  const pedioOnomatos = document.getElementById("onoma");
-  const pedioEmail = document.getElementById("email");
   const minimaServer = document.getElementById("minima-server");
 
   forma.addEventListener("submit", async (e) => {
     e.preventDefault();
     minimaServer.textContent = "";
 
-    const name = pedioOnomatos.value.trim();
-    const email = pedioEmail.value.trim();
-    const purpose = document.getElementById("skopos").value;
-
-    // Έλεγχοι πεδίων: το μήνυμα εμφανίζεται κάτω από το πεδίο και το focus πάει στο πρώτο λάθος.
-    const lathosOnomatos = name ? "" : "Συμπληρώστε ονοματεπώνυμο.";
-    const lathosEmail = !email
-      ? "Συμπληρώστε email."
-      : (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "" : "Το email δεν είναι έγκυρο, π.χ. it2xxxx@hua.gr.");
-    sfalmaPediou(pedioOnomatos, lathosOnomatos);
-    sfalmaPediou(pedioEmail, lathosEmail);
-    if (lathosOnomatos) { pedioOnomatos.focus(); return; }
-    if (lathosEmail) { pedioEmail.focus(); return; }
-
-    const apantisi = await steileAitima("POST", "api/bookings", { room, date, time, name, email, purpose });
+    const apantisi = await steileAitima("POST", "api/bookings", { room, date, time });
     let kodikos;
     if (apantisi.ok) {
       kodikos = apantisi.data.code;
@@ -290,7 +274,7 @@ function selidaKratisis() {
     }
 
     document.getElementById("epivevaiosi-keimeno").textContent =
-      `Η κράτηση για ${name} καταχωρίστηκε: ${perigrafi}. Κωδικός: ${kodikos}.`;
+      `Η κράτηση καταχωρίστηκε: ${perigrafi}. Κωδικός: ${kodikos}.`;
     document.getElementById("tmima-formas").hidden = true;
     document.getElementById("epivevaiosi").hidden = false;
     document.title = "Η κράτηση ολοκληρώθηκε – Κρατήσεις αιθουσών μελέτης";
@@ -308,7 +292,7 @@ async function fortoseKratiseis() {
   if (!soma) return; // δεν είμαστε στη σελίδα kratiseis.html
 
   let kratiseis;
-  const apantisi = await steileAitima("GET", "api/bookings");
+  const apantisi = await steileAitima("GET", "api/my-bookings");
   if (apantisi.ok) {
     kratiseis = apantisi.data;
   } else if (apantisi.server) {
@@ -324,7 +308,7 @@ async function fortoseKratiseis() {
   deixeMinima(minima, kratiseis.length ? "" : "Δεν υπάρχουν κρατήσεις ακόμη.");
   kratiseis.forEach((k) => {
     const tr = document.createElement("tr");
-    [k.code, k.room, imerominiaGiaEmfanisi(k.date), k.time, k.name].forEach((timi) => {
+    [k.code, k.room, imerominiaGiaEmfanisi(k.date), k.time].forEach((timi) => {
       const td = document.createElement("td");
       td.textContent = timi;
       tr.appendChild(td);
@@ -355,13 +339,11 @@ if (formaAkyrosis) {
     e.preventDefault();
 
     const code = document.getElementById("kodikos-akyrosis").value.trim();
-    const email = document.getElementById("email-akyrosis").value.trim();
     const minima = document.getElementById("minima-akyrosis");
 
     const apantisi = await steileAitima(
       "DELETE",
-      `api/bookings/${encodeURIComponent(code)}`,
-      { email }
+      `api/bookings/${encodeURIComponent(code)}`
     );
 
     if (apantisi.ok) {
@@ -385,7 +367,6 @@ if (formaAllagis) {
     e.preventDefault();
 
     const code = document.getElementById("kodikos-allagis").value.trim();
-    const email = document.getElementById("email-allagis").value.trim();
     const date = document.getElementById("nea-imerominia").value;
     const time = document.getElementById("nea-ora").value;
     const minima = document.getElementById("minima-allagis");
@@ -393,7 +374,7 @@ if (formaAllagis) {
     const apantisi = await steileAitima(
       "PUT",
       `api/bookings/${encodeURIComponent(code)}`,
-      { email, date, time }
+      { date, time }
     );
 
     if (apantisi.ok) {

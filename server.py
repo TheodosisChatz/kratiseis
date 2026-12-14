@@ -1,29 +1,32 @@
 """Κρατήσεις αιθουσών μελέτης – server.py
 
 Πώς δουλεύει, σε 5 γραμμές:
-1. Ο Flask σερβίρει τις σελίδες (index.html, kratisi.html, kratiseis.html, style.css, app.js) και ΜΟΝΟ αυτές.
+1. Ο Flask σερβίρει μόνο τα αρχεία του PUBLIC_FILES.
 2. Οι κρατήσεις αποθηκεύονται στη βάση SQLite bookings.db.
 3. GET /api/rooms?date=YYYY-MM-DD&time=HH:MM -> οι αίθουσες, με πεδίο free (true/false).
-4. GET /api/bookings -> όλες οι κρατήσεις, χωρίς τα email.
-5. POST /api/bookings -> ελέγχει τα στοιχεία (400), αν η αίθουσα είναι πιασμένη (409),
-   αλλιώς αποθηκεύει και απαντά 201 με κωδικό κράτησης (π.χ. ΚΡ-4821).
+4. Οι λογαριασμοί χρησιμοποιούν session και οι κρατήσεις ανήκουν σε χρήστες.
 
 Εκκίνηση:  pip install -r requirements.txt   και μετά   python3 server.py
 """
 
+import os
 import random
 import re
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request, send_from_directory
+from flask import Flask, abort, jsonify, request, send_from_directory, session
+from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR / "bookings.db"
 
 # Τα μόνα αρχεία που επιτρέπεται να δει ο browser. Όχι server.py, όχι bookings.db.
-PUBLIC_FILES = {"index.html", "kratisi.html", "kratiseis.html", "style.css", "app.js"}
+PUBLIC_FILES = {
+    "index.html", "kratisi.html", "kratiseis.html", "login.html",
+    "register.html", "style.css", "app.js", "account.js",
+}
 
 # ---------- Αίθουσες (ίδιες με τη λίστα AITHOUSES στο app.js) ----------
 
@@ -45,6 +48,7 @@ DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 app = Flask(__name__, static_folder=None)
+app.secret_key = os.environ["SECRET_KEY"]
 app.json.ensure_ascii = False                  # τα ελληνικά να φαίνονται κανονικά στο JSON
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024   # όχι τεράστια αιτήματα
 
@@ -54,12 +58,24 @@ app.config["MAX_CONTENT_LENGTH"] = 16 * 1024   # όχι τεράστια αιτ�
 def get_db():
     db = sqlite3.connect(DB_PATH)
     db.row_factory = sqlite3.Row
+    db.execute("PRAGMA foreign_keys = ON")
     return db
 
 
 def create_table():
     """Δημιουργεί τον πίνακα, αν δεν υπάρχει ήδη."""
     with get_db() as db:
+        db.execute(
+            """
+            CREATE TABLE IF NOT EXISTS users (
+                id            INTEGER PRIMARY KEY AUTOINCREMENT,
+                name          TEXT NOT NULL,
+                email         TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                created       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
         db.execute(
             """
             CREATE TABLE IF NOT EXISTS bookings (
@@ -71,10 +87,33 @@ def create_table():
                 name    TEXT NOT NULL,
                 email   TEXT NOT NULL,
                 purpose TEXT NOT NULL DEFAULT '',
+                user_id INTEGER REFERENCES users(id),
                 UNIQUE(room, date, time)
             )
             """
         )
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(bookings)")}
+        if "user_id" not in columns:
+            db.execute(
+                "ALTER TABLE bookings ADD COLUMN user_id INTEGER REFERENCES users(id)"
+            )
+
+
+def current_user():
+    """Επιστρέφει τον χρήστη της συνεδρίας ή None."""
+    user_id = session.get("user_id")
+    if user_id is None:
+        return None
+
+    with get_db() as db:
+        return db.execute(
+            "SELECT id, name, email FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+
+
+def user_json(user):
+    return {"id": user["id"], "name": user["name"], "email": user["email"]}
 
 
 # ---------- Έλεγχοι ----------
@@ -120,6 +159,83 @@ def public_file(filename):
 
 # ---------- Αίθουσες ----------
 
+@app.post("/api/register")
+def register():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
+
+    name = data.get("name", "")
+    if not isinstance(name, str):
+        name = ""
+    name = name.strip()
+    email = str(data.get("email", "")).strip().lower()
+    password = data.get("password", "")
+    if not name:
+        return jsonify({"error": "Συμπληρώστε ονοματεπώνυμο."}), 400
+    if not EMAIL_RE.match(email) or len(email) > 254:
+        return jsonify({"error": "Γράψτε ένα έγκυρο email."}), 400
+    if not isinstance(password, str) or len(password) < 8:
+        return jsonify({"error": "Ο κωδικός πρέπει να έχει τουλάχιστον 8 χαρακτήρες."}), 400
+
+    with get_db() as db:
+        try:
+            cursor = db.execute(
+                "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+                (name, email, generate_password_hash(password)),
+            )
+        except sqlite3.IntegrityError:
+            return jsonify({"error": "Υπάρχει ήδη λογαριασμός με αυτό το email."}), 409
+        user = db.execute(
+            "SELECT id, name, email FROM users WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+
+    session.clear()
+    session["user_id"] = user["id"]
+    return jsonify(user_json(user)), 201
+
+
+@app.post("/api/login")
+def login():
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
+
+    email = str(data.get("email", "")).strip().lower()
+    password = data.get("password", "")
+    with get_db() as db:
+        user = db.execute(
+            "SELECT id, name, email, password_hash FROM users WHERE email = ?",
+            (email,),
+        ).fetchone()
+
+    if (
+        user is None
+        or not isinstance(password, str)
+        or not check_password_hash(user["password_hash"], password)
+    ):
+        return jsonify({"error": "Λάθος email ή κωδικός."}), 401
+
+    session.clear()
+    session["user_id"] = user["id"]
+    return jsonify(user_json(user)), 200
+
+
+@app.post("/api/logout")
+def logout():
+    session.clear()
+    return jsonify({"message": "Αποσυνδεθήκατε επιτυχώς."}), 200
+
+
+@app.get("/api/me")
+def get_current_user():
+    user = current_user()
+    if user is None:
+        return jsonify({"error": "Πρέπει να συνδεθείτε."}), 401
+    return jsonify(user_json(user)), 200
+
+
 @app.get("/api/rooms")
 def list_rooms():
     d = request.args.get("date", "")
@@ -136,17 +252,27 @@ def list_rooms():
 
 # ---------- Κρατήσεις ----------
 
-@app.get("/api/bookings")
-def list_bookings():
+@app.get("/api/my-bookings")
+def list_my_bookings():
+    user = current_user()
+    if user is None:
+        return jsonify({"error": "Πρέπει να συνδεθείτε."}), 401
+
     with get_db() as db:
         rows = db.execute(
-            "SELECT code, room, date, time, name, purpose FROM bookings ORDER BY date, time, room"
+            "SELECT code, room, date, time FROM bookings "
+            "WHERE user_id = ? ORDER BY date, time, room",
+            (user["id"],),
         ).fetchall()
-    return jsonify([dict(row) for row in rows])          # χωρίς τα email
+    return jsonify([dict(row) for row in rows])
 
 
 @app.post("/api/bookings")
 def create_booking():
+    user = current_user()
+    if user is None:
+        return jsonify({"error": "Πρέπει να συνδεθείτε."}), 401
+
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
@@ -154,83 +280,76 @@ def create_booking():
     room = str(data.get("room", "")).strip()
     d = str(data.get("date", "")).strip()
     t = str(data.get("time", "")).strip()
-    name = str(data.get("name", "")).strip()
-    email = str(data.get("email", "")).strip()
-    purpose = str(data.get("purpose", "")).strip()
 
     # Ο server ελέγχει ξανά ό,τι έλεγξε η φόρμα: δεν εμπιστεύεται τον browser.
-    if not name or len(name) > 100:
-        return jsonify({"error": "Συμπληρώστε ονοματεπώνυμο (έως 100 χαρακτήρες)."}), 400
-    if not EMAIL_RE.match(email) or len(email) > 254:
-        return jsonify({"error": "Γράψτε ένα έγκυρο email, π.χ. it2xxxx@hua.gr."}), 400
     if room not in ROOM_IDS:
         return jsonify({"error": "Η αίθουσα δεν υπάρχει."}), 400
     error = check_date_time(d, t)
     if error:
         return jsonify({"error": error}), 400
-    if len(purpose) > 100:
-        return jsonify({"error": "Ο σκοπός είναι έως 100 χαρακτήρες."}), 400
-
     with get_db() as db:
         code = new_code(db)
         try:
             # Παραμετρικό ερώτημα: τα ? τα γεμίζει η βάση, όχι ένωση κειμένου.
             db.execute(
-                "INSERT INTO bookings (code, room, date, time, name, email, purpose) "
+                "INSERT INTO bookings (code, room, date, time, name, email, user_id) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (code, room, d, t, name, email, purpose),
+                (code, room, d, t, user["name"], user["email"], user["id"]),
             )
         except sqlite3.IntegrityError:
             # UNIQUE(room, date, time): κάποιος άλλος την έκλεισε πρώτος
             return jsonify({"error": "Η αίθουσα μόλις κρατήθηκε από κάποιον άλλο. Διαλέξτε άλλη ώρα."}), 409
 
-    return jsonify({"code": code, "room": room, "date": d, "time": t, "name": name}), 201
+    return jsonify({"code": code}), 201
 
 
 @app.delete("/api/bookings/<code>")
 def cancel_booking(code):
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
-
-    email = data.get("email")
+    user = current_user()
+    if user is None:
+        return jsonify({"error": "Πρέπει να συνδεθείτε."}), 401
 
     with get_db() as db:
         booking = db.execute(
-            "SELECT email FROM bookings WHERE code = ?",
+            "SELECT user_id FROM bookings WHERE code = ?",
             (code,),
         ).fetchone()
 
         if booking is None:
             return jsonify({"error": "Δεν βρέθηκε κράτηση με αυτόν τον κωδικό."}), 404
-        if email != booking["email"]:
-            return jsonify({"error": "Το email δεν αντιστοιχεί στην κράτηση."}), 403
+        if booking["user_id"] != user["id"]:
+            return jsonify({"error": "Η κράτηση δεν ανήκει στον χρήστη."}), 403
 
-        db.execute("DELETE FROM bookings WHERE code = ?", (code,))
+        db.execute(
+            "DELETE FROM bookings WHERE code = ? AND user_id = ?",
+            (code, user["id"]),
+        )
 
     return jsonify({"message": "Η κράτηση ακυρώθηκε επιτυχώς."}), 200
 
 
 @app.put("/api/bookings/<code>")
 def update_booking(code):
+    user = current_user()
+    if user is None:
+        return jsonify({"error": "Πρέπει να συνδεθείτε."}), 401
+
     data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
-
-    email = data.get("email")
-    d = str(data.get("date", "")).strip()
-    t = str(data.get("time", "")).strip()
-
     with get_db() as db:
         booking = db.execute(
-            "SELECT email FROM bookings WHERE code = ?",
+            "SELECT user_id FROM bookings WHERE code = ?",
             (code,),
         ).fetchone()
 
         if booking is None:
             return jsonify({"error": "Δεν βρέθηκε κράτηση με αυτόν τον κωδικό."}), 404
-        if email != booking["email"]:
-            return jsonify({"error": "Το email δεν αντιστοιχεί στην κράτηση."}), 403
+        if booking["user_id"] != user["id"]:
+            return jsonify({"error": "Η κράτηση δεν ανήκει στον χρήστη."}), 403
+
+        if not isinstance(data, dict):
+            return jsonify({"error": "Τα στοιχεία πρέπει να σταλούν ως JSON."}), 400
+        d = str(data.get("date", "")).strip()
+        t = str(data.get("time", "")).strip()
 
         error = check_date_time(d, t)
         if error:
@@ -238,8 +357,8 @@ def update_booking(code):
 
         try:
             db.execute(
-                "UPDATE bookings SET date = ?, time = ? WHERE code = ?",
-                (d, t, code),
+                "UPDATE bookings SET date = ?, time = ? WHERE code = ? AND user_id = ?",
+                (d, t, code, user["id"]),
             )
         except sqlite3.IntegrityError:
             return jsonify({"error": "Η αίθουσα είναι ήδη κρατημένη εκείνη την ημέρα και ώρα."}), 409
