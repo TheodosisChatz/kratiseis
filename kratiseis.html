@@ -16,17 +16,14 @@
         <ul>
           <li><a href="index.html">Αναζήτηση</a></li>
           <li><a href="kratiseis.html" aria-current="page">Οι κρατήσεις</a></li>
-          <li><a href="login.html">Λογαριασμός</a></li>
+          <li id="account"><a href="login.html">Σύνδεση</a></li>
         </ul>
       </nav>
     </div>
   </header>
 
   <main id="kyrio" class="periektis">
-    <p id="epideixi" class="epideixi" hidden>Λειτουργία επίδειξης: ο server δεν απαντά, οπότε τα δεδομένα είναι ψεύτικα και τίποτα δεν αποθηκεύεται.</p>
-
-    <h1>Καταχωρισμένες κρατήσεις</h1>
-    <p class="ypotitlos">Εμφανίζονται μόνο οι κρατήσεις του λογαριασμού σας. <a href="login.html">Συνδεθείτε</a> για να συνεχίσετε.</p>
+    <h1>Οι κρατήσεις μου</h1>
 
     <section class="panel" aria-label="Λίστα κρατήσεων">
       <div class="pinakas-kylisi">
@@ -38,24 +35,13 @@
               <th scope="col">Αίθουσα</th>
               <th scope="col">Ημερομηνία</th>
               <th scope="col">Ώρα</th>
+              <th scope="col">Ενέργεια</th>
             </tr>
           </thead>
           <tbody id="soma-pinaka"></tbody>
         </table>
       </div>
       <p id="minima-pinaka" class="minima" role="status"></p>
-    </section>
-
-    <section class="panel" aria-labelledby="titlos-akyrosis">
-      <h2 id="titlos-akyrosis">Ακύρωση κράτησης</h2>
-      <form id="forma-akyrosis">
-        <div>
-          <label for="kodikos-akyrosis">Κωδικός κράτησης</label>
-          <input id="kodikos-akyrosis" name="code" type="text" required>
-        </div>
-        <button type="submit">Ακύρωση κράτησης</button>
-        <p id="minima-akyrosis" class="minima" role="status" aria-live="polite"></p>
-      </form>
     </section>
 
     <section class="panel" aria-labelledby="titlos-allagis">
@@ -96,6 +82,7 @@
     </div>
   </footer>
 
+  <script src="account.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

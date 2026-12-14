@@ -1,79 +1,108 @@
 "use strict";
 
-const form = document.querySelector("[data-account-form]");
-const statusMessage = document.getElementById("account-status");
-const errorMessage = document.getElementById("account-error");
-const logoutButton = document.getElementById("account-logout");
-const page = document.body.dataset.accountPage;
+const pageName = window.location.pathname.split("/").pop() || "index.html";
+const nextPage = pageName + window.location.search;
 
-async function sendAccountRequest(url, method, body) {
-  const options = { method };
-  if (body !== undefined) {
-    options.headers = { "Content-Type": "application/json" };
-    options.body = JSON.stringify(body);
-  }
-
-  let response;
-  try {
-    response = await fetch(url, options);
-  } catch {
-    throw new Error("Ο server δεν απαντά. Δοκιμάστε ξανά σε λίγο.");
-  }
-
-  const text = await response.text();
-  let data;
-  try {
-    data = text ? JSON.parse(text) : {};
-  } catch {
-    throw new Error("Ο server επέστρεψε μη έγκυρη απάντηση.");
-  }
-  return { ok: response.ok, status: response.status, data };
+function loginLink() {
+  return `login.html?${new URLSearchParams({ next: nextPage }).toString()}`;
 }
 
-if (form && statusMessage && errorMessage && logoutButton) {
-  sendAccountRequest("/api/me", "GET")
-    .then((result) => {
-      if (result.ok) {
-        statusMessage.textContent = `Συνδεδεμένος ως ${result.data.name}.`;
-        logoutButton.hidden = false;
-      } else if (result.status !== 401) {
-        errorMessage.textContent = result.data.error || "Δεν ήταν δυνατός ο έλεγχος του λογαριασμού.";
-      }
-    })
-    .catch((error) => {
-      errorMessage.textContent = error.message;
-    });
+const currentUser = fetch("/api/me")
+  .then((response) => response.ok ? response.json() : null)
+  .then((user) => user && typeof user.name === "string" ? user : null)
+  .catch(() => null);
 
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    errorMessage.textContent = "";
-    if (!form.reportValidity()) return;
+function setAccountMenu(user) {
+  const accountItem = document.getElementById("account");
+  if (!accountItem) return;
 
-    const endpoint = page === "register" ? "/api/register" : "/api/login";
-    const body = Object.fromEntries(new FormData(form).entries());
+  accountItem.textContent = "";
+  if (!user) {
+    const link = document.createElement("a");
+    link.href = loginLink();
+    link.textContent = "Σύνδεση";
+    accountItem.appendChild(link);
+    return;
+  }
+
+  const name = document.createElement("span");
+  name.textContent = user.name;
+  accountItem.appendChild(name);
+
+  const logoutButton = document.createElement("button");
+  logoutButton.type = "button";
+  logoutButton.className = "koumpi";
+  logoutButton.textContent = "Αποσύνδεση";
+  logoutButton.addEventListener("click", async () => {
+    logoutButton.disabled = true;
     try {
-      const result = await sendAccountRequest(endpoint, "POST", body);
-      if (!result.ok) {
-        errorMessage.textContent = result.data.error || "Η ενέργεια δεν ολοκληρώθηκε.";
-        return;
-      }
+      const response = await fetch("/api/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Η αποσύνδεση δεν ολοκληρώθηκε.");
       window.location.assign("index.html");
     } catch (error) {
-      errorMessage.textContent = error.message;
+      logoutButton.disabled = false;
+      const message = document.createElement("span");
+      message.setAttribute("role", "alert");
+      message.textContent = error.message || "Ο server δεν απαντά.";
+      accountItem.appendChild(message);
     }
   });
+  accountItem.appendChild(logoutButton);
+}
 
-  logoutButton.addEventListener("click", async () => {
-    errorMessage.textContent = "";
+currentUser.then(setAccountMenu);
+
+function authDestination() {
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (!next) return "index.html";
+
+  let destination;
+  try {
+    destination = new URL(next, `${window.location.origin}/`);
+  } catch {
+    return "index.html";
+  }
+
+  const allowedPages = new Set(["/index.html", "/kratisi.html", "/kratiseis.html"]);
+  if (destination.origin !== window.location.origin || !allowedPages.has(destination.pathname)) {
+    return "index.html";
+  }
+  return `${destination.pathname}${destination.search}${destination.hash}`;
+}
+
+const accountForm = document.getElementById("account-form");
+const accountError = document.getElementById("account-error");
+
+if (accountForm && accountError) {
+  const page = document.body.dataset.accountPage;
+  const endpoint = page === "register" ? "/api/register" : "/api/login";
+  const switchLink = document.getElementById("account-switch");
+  const next = new URLSearchParams(window.location.search).get("next");
+  if (switchLink && next) {
+    const otherPage = page === "register" ? "login.html" : "register.html";
+    switchLink.href = `${otherPage}?${new URLSearchParams({ next }).toString()}`;
+  }
+
+  accountForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    accountError.textContent = "";
+    if (!accountForm.reportValidity()) return;
+
+    const body = Object.fromEntries(new FormData(accountForm).entries());
     try {
-      const result = await sendAccountRequest("/api/logout", "POST");
-      if (!result.ok) {
-        errorMessage.textContent = result.data.error || "Η αποσύνδεση δεν ολοκληρώθηκε.";
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        accountError.textContent = data.error || "Η ενέργεια δεν ολοκληρώθηκε.";
         return;
       }
-      window.location.reload();
-    } catch (error) {
-      errorMessage.textContent = error.message;
+      window.location.assign(authDestination());
+    } catch {
+      accountError.textContent = "Ο server δεν απαντά ή επέστρεψε μη έγκυρη απάντηση.";
     }
   });
 }
